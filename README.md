@@ -71,7 +71,8 @@ always needs its PIN.
 
 The launcher looks for a new release twice a day. It installs one while nobody is signed in and the
 remote hasn't been touched for a minute, then returns to the user selection. This needs Android 12 or
-newer and the permission that `setup-tv.ps1` grants; otherwise use Admin → Updates → *Check now* and confirm.
+newer and the permission that `setup-tv.ps1` grants; otherwise the Admin button on the
+user selection says when an update is ready, and Admin → Updates installs it after you confirm.
 
 To publish a version: raise `appVersion` in `gradle.properties`, commit, push, and run
 `.\tools\release.ps1`.

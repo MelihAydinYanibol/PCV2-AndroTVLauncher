@@ -61,11 +61,14 @@ class Updater(private val app: App) {
         if (now >= nextCheck) {
             find { }
         } else if (update != null && app.session.who is Who.Nobody && now - lastKey >= MINUTE &&
-            Build.VERSION.SDK_INT >= 31 && app.packageManager.canRequestPackageInstalls()
+            silent
         ) {
             install(update)
         }
     }
+
+    /** Android 12 and newer let an app update itself without asking. */
+    val silent get() = Build.VERSION.SDK_INT >= 31 && app.packageManager.canRequestPackageInstalls()
 
     /** The version that is waiting to be installed. */
     val waiting: String? get() = ready?.version

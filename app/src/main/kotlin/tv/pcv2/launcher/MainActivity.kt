@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     }
 
     private var content: View? = null
+    private var pickerUpdate: String? = null // the waiting version the user selection knows about
     private var tint = 0
     private var shortcutsFrom = 0L
 
@@ -171,6 +172,8 @@ class MainActivity : Activity() {
                 verdict?.allowed == false -> showLocked(verdict)
                 else -> showHome((who as Who.Member).user)
             }
+        } else if (key == "picker" && pickerUpdate != app.updater.waiting && content !is PinScreen && content !is PhoneScreen) {
+            showPicker() // an update has arrived meanwhile
         }
         home?.let { updateStatus(it, verdict) }
     }
@@ -178,7 +181,11 @@ class MainActivity : Activity() {
     private fun showPicker() {
         silence()
         val warning = if (GuardService.instance == null && store.users.any { it.kid }) getString(R.string.guard_off_picker) else null
-        show(pickerScreen(this, store.users, warning, ::askPin, ::askPhone) {
+        // Where Android won't update silently, an admin has to do it
+        pickerUpdate = app.updater.waiting
+        val update = pickerUpdate?.takeIf { !app.updater.silent }
+        val admin = getString(R.string.admin) + if (update == null) "" else " · " + getString(R.string.update_waiting, update)
+        show(pickerScreen(this, store.users, warning, admin, ::askPin, ::askPhone) {
             enterPin(getString(R.string.admin), "admin", Pin.ADMIN_LENGTH, { store.adminPin }) { session.loginAdmin() }
         })
     }
