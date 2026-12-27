@@ -120,7 +120,7 @@
     <string name="update_waiting">%1$s is ready</string>
     <string name="update_installing">Installing %1$s…</string>
     <string name="update_allow">Allow this app to install apps, then try again</string>
-    <string name="update_failed_check">Couldn\'t check for updates</string>
+    <string name="update_failed_check">Couldn\'t check for updates: %1$s</string>
     <string name="update_failed">Update failed: %1$s</string>
     <plurals name="minutes_left_warning">
         <item quantity="one">1 minute of TV time left</item>

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import org.json.JSONObject
 import tv.pcv2.launcher.core.Release
 import tv.pcv2.launcher.core.Who
@@ -77,7 +78,7 @@ class Updater(private val app: App) {
         find { error ->
             val update = ready
             when {
-                error -> report(app.getString(R.string.update_failed_check))
+                error != null -> report(app.getString(R.string.update_failed_check, (error.message ?: error.javaClass.simpleName).take(80)))
                 update == null -> report(app.getString(R.string.update_none))
                 !app.packageManager.canRequestPackageInstalls() -> {
                     report(app.getString(R.string.update_allow))
@@ -98,15 +99,15 @@ class Updater(private val app: App) {
     }
 
     /** Looks for a newer release and downloads it. */
-    private fun find(done: (error: Boolean) -> Unit) {
+    private fun find(done: (error: Throwable?) -> Unit) {
         busy = true
         app.io.execute {
-            val result = runCatching { download() }
+            val result = runCatching { download() }.onFailure { Log.w("PCV2", "Update check failed", it) }
             app.main.post {
                 busy = false
                 ready = result.getOrNull()
                 nextCheck = SystemClock.elapsedRealtime() + (if (result.isSuccess) 12 * 60 else 60) * MINUTE
-                done(result.isFailure)
+                done(result.exceptionOrNull())
             }
         }
     }

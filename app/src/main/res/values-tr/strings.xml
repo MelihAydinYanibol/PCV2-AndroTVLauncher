@@ -120,7 +120,7 @@
     <string name="update_waiting">%1$s hazır</string>
     <string name="update_installing">%1$s yükleniyor…</string>
     <string name="update_allow">Bu uygulamaya uygulama yükleme izni verin, sonra tekrar deneyin</string>
-    <string name="update_failed_check">Güncellemeler denetlenemedi</string>
+    <string name="update_failed_check">Güncellemeler denetlenemedi: %1$s</string>
     <string name="update_failed">Güncelleme başarısız: %1$s</string>
     <plurals name="minutes_left_warning">
         <item quantity="one">1 dakika televizyon süren kaldı</item>
