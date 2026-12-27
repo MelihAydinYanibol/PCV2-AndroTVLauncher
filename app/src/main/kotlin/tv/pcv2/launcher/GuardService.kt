@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -14,6 +15,8 @@ import android.view.inputmethod.InputMethodManager
 import tv.pcv2.launcher.core.Decision
 import tv.pcv2.launcher.core.Rules
 import tv.pcv2.launcher.core.Who
+import tv.pcv2.launcher.ui.ACCENT
+import tv.pcv2.launcher.ui.Look
 import tv.pcv2.launcher.ui.bannerView
 
 /**
@@ -27,6 +30,7 @@ class GuardService : AccessibilityService() {
     private var keyboards = emptySet<String>()
     private var stockHomes = emptySet<String>()
     private var banner: View? = null
+    private var cover: View? = null
     private val delayedCheck = Runnable { check() }
 
     override fun onServiceConnected() {
@@ -48,7 +52,8 @@ class GuardService : AccessibilityService() {
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             e.packageName?.let { lastEventPkg = it.toString() }
         }
-        if (front() in Rules.SETTINGS) {
+        val pkg = front()
+        if (pkg in Rules.SETTINGS || pkg in stockHomes) {
             check()
         } else {
             // A short wait lets the "screensaver started" broadcast arrive first
@@ -67,7 +72,7 @@ class GuardService : AccessibilityService() {
     fun check() {
         val pkg = front() ?: return
         val session = app.session
-        if (pkg !in keyboards) session.foreground = pkg.takeIf { it != packageName }
+        if (pkg !in keyboards && !Rules.isOverlay(pkg)) session.foreground = pkg.takeIf { it != packageName }
         if (session.dreaming || app.store.adminPin.isEmpty()) return // screensaver, or not set up yet
         val decision = Rules.decide(
             who = session.who,
@@ -81,12 +86,53 @@ class GuardService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBounce < 700) return
         lastBounce = now
+        if (decision == Decision.STOCK_HOME || decision == Decision.NOBODY) cover()
         session.showLauncher()
         when (decision) {
             Decision.APP_NOT_ALLOWED -> banner(getString(R.string.app_not_allowed))
             Decision.APP_TIME_UP -> banner(getString(R.string.app_time_up))
             else -> Unit
         }
+    }
+
+    /**
+     * The TV's own home screen outranks this app, so Android would always show it first.
+     * Taking the Home key before Android does avoids that.
+     */
+    override fun onKeyEvent(e: KeyEvent): Boolean {
+        val session = app.session
+        if (app.store.adminPin.isEmpty() || session.dreaming) return false
+        val nobody = session.who is Who.Nobody
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_HOME -> {
+                if (!nobody && !app.store.replaceHome) return false
+                if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) session.showLauncher()
+                return true
+            }
+            // The Assistant is for people who are signed in
+            KeyEvent.KEYCODE_ASSIST, KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_SEARCH -> return nobody
+        }
+        return false
+    }
+
+    /** Hides the TV's own home screen until this launcher is drawn. */
+    private fun cover() {
+        if (cover != null) return
+        val v = View(this).apply { background = Look.background(ACCENT) }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.OPAQUE,
+        )
+        runCatching { getSystemService(WindowManager::class.java).addView(v, lp); cover = v }
+        app.main.postDelayed({ if (cover === v) uncover() }, 3000)
+    }
+
+    fun uncover() {
+        cover?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
+        cover = null
     }
 
     /** A short message on top of any app. */

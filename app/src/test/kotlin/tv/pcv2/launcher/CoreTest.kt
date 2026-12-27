@@ -102,6 +102,20 @@ class CoreTest {
         assertEquals(Decision.APP_NOT_ALLOWED, rule(w, "other"))
         assertEquals(Decision.APP_NOT_ALLOWED, rule(w, "com.android.tv.settings")) // even if ticked
         assertEquals(Decision.STOCK_HOME, rule(w, "stock"))
+        assertEquals(Decision.ALLOW, rule(w, "com.google.android.katniss"))
+        assertEquals(Decision.TIME_UP, rule(w, "com.google.android.katniss", time = false))
+        assertEquals(Decision.NOBODY, rule(Who.Nobody, "com.google.android.katniss"))
+    }
+
+    @Test fun `bedtime comes even while no app is open`() {
+        val s = reply("""{"allowed":true,"remaining_seconds":3600,"locks_at":5000}""")
+        assertEquals(s, ServerState.fromJson(JSONObject(s.toJson().toString())))
+        assertEquals(3600L, Budget.verdict(day, 1000, 0, s, 0).remaining)
+        assertEquals(1000L, Budget.verdict(day, 4000, 0, s, 0).remaining)
+        val late = Budget.verdict(day, 5000, 0, s, 0)
+        assertEquals(listOf(false, "lockdown"), listOf(late.allowed, late.reason))
+        val unlimited = reply("""{"allowed":true,"remaining_seconds":null,"locks_at":5000}""")
+        assertEquals(4000L, Budget.verdict(day, 1000, 0, unlimited, 0).remaining)
     }
 
     @Test fun `adult and admin rules`() {

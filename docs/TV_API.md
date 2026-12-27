@@ -59,6 +59,7 @@ Answer:
     "reason": null,
     "message": null,
     "blocked_until": null,
+    "locks_at": 1798401600,
     "apps": {"com.google.android.youtube.tv": {"remaining_seconds": 600}}
   }
 }
@@ -71,6 +72,7 @@ Answer:
 | `reason` | when not allowed: `"limit"`, `"lockdown"` or `"disabled"`; picks the text shown |
 | `message` | optional text shown instead of the standard one |
 | `blocked_until` | optional Unix time. With it a block also survives a lost connection or midnight; send it for night lockdown |
+| `locks_at` | optional Unix time when the next night lockdown starts. Usage only counts while an app is open, so without it bedtime would not come closer offline |
 | `apps` | optional per-app limits by package name; `0` = blocked today |
 | `server_date` | optional; lets the TV correct a wrong clock |
 

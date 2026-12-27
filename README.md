@@ -9,6 +9,7 @@ kid time limits from [PCV2](https://github.com/MelihAydinYanibol/PCV2).
 - Everyone signs in with a 4-digit PIN. Five wrong tries lock that account for 30 seconds, then longer each time.
 - **Adults** see all apps and have no limits.
 - **Kids** see only the apps you allow. PCV2 decides how long they can watch, and the time left is always on screen.
+  Only an open app uses up time, not the home screen.
 - **Sign in with a phone:** scan the QR code on the TV and approve with a fingerprint or face. It uses a
   passkey, kept in Samsung Pass, Google Password Manager, iCloud Keychain or similar. PINs keep working.
 - **Updates itself** from this repo's releases while nobody is using the TV (Admin → Updates).
@@ -87,8 +88,10 @@ service: it sees which app is in front and brings the launcher back if that app 
 Kids cannot sign in while the guard is off. The setup script also lets the app turn its guard
 back on by itself.
 
-- On most Google TVs the stock home screen stays the official default, so it can flash briefly
-  after pressing Home before this launcher replaces it.
+- On most Google TVs the stock home screen stays the official default. The guard takes the Home key
+  before Android does, and covers that screen if it appears some other way.
+- Google Assistant works for everyone who is signed in. Apps it opens are checked like any other, but
+  kids can see its answers and search results.
 - Android safe mode or a factory reset gets around any app like this one.
 - If a streaming box stays on while only the TV panel is off, it never notices. Turn on HDMI-CEC
   so the box sleeps together with the TV.

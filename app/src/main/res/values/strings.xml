@@ -122,6 +122,8 @@
     <string name="update_allow">Allow this app to install apps, then try again</string>
     <string name="update_failed_check">Couldn\'t check for updates: %1$s</string>
     <string name="update_failed">Update failed: %1$s</string>
+    <string name="phone_loading">Getting a code…</string>
+    <string name="phone_no_server">No PCV2 server is set up yet. In Admin, enter the server address and token first.</string>
     <plurals name="minutes_left_warning">
         <item quantity="one">1 minute of TV time left</item>
         <item quantity="other">%1$d minutes of TV time left</item>

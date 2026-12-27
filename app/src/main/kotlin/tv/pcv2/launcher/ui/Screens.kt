@@ -111,6 +111,13 @@ class PinScreen(
         draw()
     }
 
+    /** The Back key deletes the last digit. False if there is none, so Back leaves. */
+    fun back(): Boolean {
+        if (entered.isEmpty()) return false
+        erase()
+        return true
+    }
+
     /** Clears the digits and lets the user try again. */
     fun retry(message: String) {
         entered.setLength(0)

@@ -29,7 +29,10 @@ class PhoneScreen(
     private val app = c.app
     private val client = Pcv2Client(app.store.serverUrl, app.store.token)
     private val code = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-    private val note = c.text("", 16f, WARN)
+    private val box = FrameLayout(c)
+    private val steps = c.text(c.getString(if (register == null) R.string.phone_steps else R.string.phone_setup_steps), 18f, DIM)
+    private val note = c.text("", 18f, WARN)
+    private val again = c.button(c.getString(R.string.check_again), 1) { round = 0; next() }
     private var id: String? = null
     private var round = 0
     private var active = false
@@ -41,20 +44,36 @@ class PhoneScreen(
         gravity = Gravity.CENTER
         clipChildren = false
         setPadding(c.dp(48), c.dp(27), c.dp(48), c.dp(27))
-        addView(FrameLayout(c).apply {
+        addView(box.apply {
             background = shape(WHITE, c.dp(20).toFloat())
             setPadding(c.dp(20), c.dp(20), c.dp(20), c.dp(20))
             addView(code, FrameLayout.LayoutParams(MATCH, MATCH))
         }, lp(c.dp(300), c.dp(300), r = c.dp(48)))
         addView(c.column().apply {
             addView(c.text(title, 30f, bold = true))
-            addView(c.text(c.getString(if (register == null) R.string.phone_steps else R.string.phone_setup_steps), 18f, DIM).apply {
-                setLineSpacing(c.dp(6).toFloat(), 1f)
-            }, lp(MATCH, WRAP, t = c.dp(14), b = c.dp(14)))
-            addView(note, lp(MATCH, WRAP, b = c.dp(18)))
-            addView(c.button(c.getString(R.string.back), 0, onBack).apply { post { requestFocus() } }, lp(WRAP, WRAP))
+            addView(steps.apply { setLineSpacing(c.dp(6).toFloat(), 1f) }, lp(MATCH, WRAP, t = c.dp(14)))
+            addView(note, lp(MATCH, WRAP, t = c.dp(14), b = c.dp(18)))
+            addView(c.row().apply {
+                addView(again, lp(WRAP, WRAP, r = c.dp(16)))
+                addView(c.button(c.getString(R.string.back), 0, onBack).apply { post { requestFocus() } }, lp(WRAP, WRAP))
+            })
         }, lp(c.dp(400), WRAP))
+        showCode(null, null)
     }
+
+    /** The code and its steps, or only a message when there is no code. */
+    private fun showCode(qr: Array<BooleanArray>?, error: String?) {
+        if (qr != null) code.setImageDrawable(picture(qr))
+        box.visibility = if (qr != null) VISIBLE else GONE
+        steps.visibility = box.visibility
+        again.visibility = if (error != null) VISIBLE else GONE
+        if (qr == null) {
+            note.text = error ?: context.getString(R.string.phone_loading)
+            note.setTextColor(if (error != null) WARN else DIM)
+        }
+    }
+
+    private fun explain(link: Link) = if (link == Link.NOT_SET) context.getString(R.string.phone_no_server) else describe(link)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
@@ -92,13 +111,14 @@ class PhoneScreen(
                 when {
                     !active -> if (newId.isNotEmpty()) app.io.execute { client.cancelPasskey(newId) }
                     newId.isEmpty() || qr == null -> {
-                        code.setImageDrawable(null)
-                        note.text = describe(if (reply.link == Link.OK) Link.ERROR else reply.link)
+                        showCode(null, explain(if (reply.link == Link.OK) Link.ERROR else reply.link))
                     }
                     else -> {
                         id = newId
                         failures = 0
-                        code.setImageDrawable(picture(qr))
+                        if (box.visibility != VISIBLE) note.text = ""
+                        note.setTextColor(WARN)
+                        showCode(qr, null)
                         app.main.postDelayed(poll, POLL_MS)
                     }
                 }
@@ -126,7 +146,7 @@ class PhoneScreen(
                     else -> {
                         // Short network hiccups are normal
                         failures = if (reply.link == Link.OK) 0 else failures + 1
-                        if (failures == 5) note.text = describe(reply.link) else if (failures == 0 && round > 1) note.text = ""
+                        if (failures == 5) note.text = explain(reply.link) else if (failures == 0 && round > 1) note.text = ""
                         app.main.postDelayed(poll, POLL_MS)
                     }
                 }

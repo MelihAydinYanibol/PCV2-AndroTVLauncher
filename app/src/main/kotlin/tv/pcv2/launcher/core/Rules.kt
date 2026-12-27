@@ -17,6 +17,12 @@ object Rules {
         "com.android.permissioncontroller", "com.google.android.permissioncontroller",
     )
 
+    /** Google Assistant and its search page. Apps it opens are still checked. */
+    val ASSISTANT = setOf("com.google.android.katniss", "com.google.android.googlequicksearchbox")
+
+    /** Shown on top of what the user is really doing, so it isn't "the app in front". */
+    fun isOverlay(pkg: String) = pkg in ASSISTANT || (pkg in SYSTEM && pkg != SELF)
+
     fun decide(
         who: Who,
         pkg: String,
@@ -31,6 +37,7 @@ object Rules {
         who is Who.Member && who.user.kid -> when {
             !timeAllowed -> Decision.TIME_UP
             pkg in stockHomes -> Decision.STOCK_HOME
+            pkg in ASSISTANT -> Decision.ALLOW
             pkg in SETTINGS || pkg !in who.user.allowedApps -> Decision.APP_NOT_ALLOWED
             appRemaining != null && appRemaining <= 0 -> Decision.APP_TIME_UP
             else -> Decision.ALLOW

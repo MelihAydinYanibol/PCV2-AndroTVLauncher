@@ -16,18 +16,20 @@ data class ServerState(
     /** Seconds left per package at the time of the answer. */
     val apps: Map<String, Long>,
     val appsUsedAt: Map<String, Long>,
+    /** Unix seconds when the next night lockdown starts. */
+    val locksAt: Long? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("day", day).put("allowed", allowed).put("remaining", remaining ?: JSONObject.NULL)
         .put("usedAt", usedAt).put("reason", reason).put("message", message)
         .put("until", blockedUntil ?: JSONObject.NULL)
-        .put("apps", JSONObject(apps)).put("appsUsedAt", JSONObject(appsUsedAt))
+        .put("apps", JSONObject(apps)).put("appsUsedAt", JSONObject(appsUsedAt)).put("locksAt", locksAt ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = ServerState(
             o.getString("day"), o.getBoolean("allowed"), o.longOrNull("remaining"), o.getLong("usedAt"),
             o.optString("reason"), o.optString("message"), o.longOrNull("until"),
-            o.optJSONObject("apps").toLongs(), o.optJSONObject("appsUsedAt").toLongs(),
+            o.optJSONObject("apps").toLongs(), o.optJSONObject("appsUsedAt").toLongs(), o.longOrNull("locksAt"),
         )
 
         /** Parses the `data` object of a /api/tv/sync answer. Throws if it is malformed. */
@@ -47,6 +49,7 @@ data class ServerState(
                 blockedUntil = data.longOrNull("blocked_until"),
                 apps = limits,
                 appsUsedAt = limits.keys.associateWith { sent[it] ?: 0L },
+                locksAt = data.longOrNull("locks_at"),
             )
         }
     }
@@ -77,7 +80,11 @@ object Budget {
             if (holds) return Verdict(false, 0, server.reason, server.message, true)
         }
         if (server != null && server.allowed && server.day == day) {
-            val left = server.remaining?.let { maxOf(0, it - maxOf(0, used - server.usedAt)) }
+            // Bedtime comes closer even while no app is open
+            val toLock = server.locksAt?.let { it - nowSec }
+            if (toLock != null && toLock <= 0) return Verdict(false, 0, "lockdown", server.message, true)
+            val budget = server.remaining?.let { maxOf(0, it - maxOf(0, used - server.usedAt)) }
+            val left = if (budget != null && toLock != null) minOf(budget, toLock) else budget ?: toLock
             return Verdict(left == null || left > 0, left, if (left == 0L) "limit" else server.reason, server.message, true)
         }
         if (offlineMinutes < 0) return Verdict(true, null, "", "", false)

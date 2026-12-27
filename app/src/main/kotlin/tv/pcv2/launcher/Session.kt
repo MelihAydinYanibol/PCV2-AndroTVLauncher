@@ -130,9 +130,12 @@ class Session(private val app: App) {
         val kid = kid()
         if (kid != null) {
             if (!dreaming && verdict()!!.allowed) {
-                carryMs += dt
+                // Only an open app uses up time, not this home screen. If the guard
+                // can't tell which one it is, count to be safe.
+                val open = foreground?.takeIf { it != Rules.SELF }
+                if (open != null || GuardService.instance == null) carryMs += dt
                 if (carryMs >= 1000) {
-                    store.addUsage(kid.id, store.today(), foreground?.takeIf { it != Rules.SELF }, carryMs / 1000)
+                    store.addUsage(kid.id, store.today(), open, carryMs / 1000)
                     carryMs %= 1000
                 }
                 warn(verdict()!!)

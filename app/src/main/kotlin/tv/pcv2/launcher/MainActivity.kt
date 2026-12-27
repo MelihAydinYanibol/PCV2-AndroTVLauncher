@@ -79,6 +79,7 @@ class MainActivity : Activity() {
         super.onResume()
         session.foreground = null
         render()
+        window.decorView.postDelayed({ GuardService.instance?.uncover() }, 450)
     }
 
     override fun onStop() {
@@ -93,6 +94,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if ((content as? PinScreen)?.back() == true) return
         onBack?.invoke() // this is the home screen: never leave it
     }
 

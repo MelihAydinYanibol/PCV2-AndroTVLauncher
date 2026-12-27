@@ -122,6 +122,8 @@
     <string name="update_allow">Bu uygulamaya uygulama yükleme izni verin, sonra tekrar deneyin</string>
     <string name="update_failed_check">Güncellemeler denetlenemedi: %1$s</string>
     <string name="update_failed">Güncelleme başarısız: %1$s</string>
+    <string name="phone_loading">Kod alınıyor…</string>
+    <string name="phone_no_server">Henüz bir PCV2 sunucusu ayarlanmamış. Önce Yönetici bölümünde sunucu adresini ve anahtarı girin.</string>
     <plurals name="minutes_left_warning">
         <item quantity="one">1 dakika televizyon süren kaldı</item>
         <item quantity="other">%1$d dakika televizyon süren kaldı</item>
