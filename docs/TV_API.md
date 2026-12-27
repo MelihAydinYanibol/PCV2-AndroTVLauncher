@@ -1,13 +1,13 @@
 # PCV2 TV API (version 1)
 
-What the launcher expects from the PCV2 server (`serverside/secondary_api.py`). These
-endpoints **do not exist in PCV2 yet**. Until they do, the launcher uses each kid's
-"Daily limit when PCV2 can't be reached" from its Admin page.
+What the launcher expects from the PCV2 server (`serverside/tv.py`, added in
+[PCV2 pull request 33](https://github.com/MelihAydinYanibol/PCV2/pull/33)). With an older
+server the launcher uses each kid's "Daily limit when PCV2 can't be reached" from its Admin page.
 `tools/mock_server.py` implements everything below in about 90 lines.
 
-Requests carry `Authorization: Bearer <token>`. PCV2's existing `DASHBOARD_API_TOKEN`
-works as is, but it can change everything in PCV2. A separate `TV_TOKEN` that only opens
-`/api/tv/*` (like `WIDGET_TOKEN` does for the widget) is safer for a device in the living room.
+Requests carry `Authorization: Bearer <token>`. Use PCV2's `TV_TOKEN`: it opens only the two
+endpoints below. `DASHBOARD_API_TOKEN` also works, but it can change everything in PCV2, so it
+doesn't belong on a device in the living room.
 
 Answers use PCV2's usual envelope: `{"status": "success", "data": {...}}`.
 

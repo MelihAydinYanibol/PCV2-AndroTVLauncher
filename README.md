@@ -37,9 +37,15 @@ Typing the token is easier with the keyboard in the Google TV / Google Home phon
 
 ## PCV2 connection
 
-PCV2 has no TV endpoints yet. [docs/TV_API.md](docs/TV_API.md) describes the two the launcher
-calls (`GET /api/tv/status`, `POST /api/tv/sync`). Until they exist, each kid's "Daily limit
-when PCV2 can't be reached" applies.
+Needs a PCV2 server with the TV endpoints ([PCV2 pull request 33](https://github.com/MelihAydinYanibol/PCV2/pull/33)).
+
+1. Set `TV_TOKEN` in PCV2's `serverside/.env` and enter the same token on the TV (Admin → API token).
+2. Create each kid in PCV2 under the name shown as *Name in PCV2* on the TV; see "Android TV" in
+   PCV2's README.
+
+Until PCV2 has given an answer for the day, or if it doesn't know the kid, the kid's "Daily limit
+when PCV2 can't be reached" applies. The two calls the launcher makes are in
+[docs/TV_API.md](docs/TV_API.md).
 
 Without a connection the launcher keeps counting down PCV2's last answer for the day, and
 delivers the usage later. Use HTTPS if the server is not on your home network: over plain
