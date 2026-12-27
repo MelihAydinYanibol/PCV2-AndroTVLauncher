@@ -57,6 +57,10 @@ class Store(context: Context) {
         get() = config.getBoolean("replaceHome", true)
         set(v) = config.edit().putBoolean("replaceHome", v).apply()
 
+    var autoUpdate: Boolean
+        get() = config.getBoolean("autoUpdate", true)
+        set(v) = config.edit().putBoolean("autoUpdate", v).apply()
+
     /** false = the flat Classic look. */
     var modernLook: Boolean
         get() = config.getBoolean("modernLook", true)

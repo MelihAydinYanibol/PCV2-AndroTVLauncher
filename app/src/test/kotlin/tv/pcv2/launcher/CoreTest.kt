@@ -1,9 +1,12 @@
 package tv.pcv2.launcher
 
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.qrcode.decoder.Decoder
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.pcv2.launcher.core.*
@@ -116,5 +119,35 @@ class CoreTest {
         assertEquals("http://10.0.0.2:5035", Pcv2Client.normalize(" 10.0.0.2:5035/ "))
         assertEquals("https://pcv2.example.com", Pcv2Client.normalize("https://pcv2.example.com/api/"))
         assertEquals("", Pcv2Client.normalize(" "))
+    }
+
+    @Test fun `qr codes can be read back`() {
+        // Every length, so every version and block layout is covered
+        for (n in 1..213) {
+            val text = ("https://pcv2.example.com/tv/pass/" + "aZ09-_".repeat(40)).take(n)
+            val qr = Qr.encode(text)
+            val bits = BitMatrix(qr.size)
+            for (y in qr.indices) for (x in qr.indices) if (qr[y][x]) bits.set(x, y)
+            assertEquals(text, Decoder().decode(bits).text)
+        }
+        assertThrows(IllegalArgumentException::class.java) { Qr.encode("x".repeat(214)) }
+    }
+
+    @Test fun `newer versions`() {
+        assertTrue(Release.isNewer("1.10.0", "1.9.2"))
+        assertTrue(Release.isNewer("2.0", "1.9.9"))
+        for ((a, b) in listOf("1.1.0" to "1.1.0", "1.1" to "1.1.0", "1.0.9" to "1.1.0", "nightly" to "1.0.0", "" to "1.0.0")) {
+            assertFalse(Release.isNewer(a, b))
+        }
+    }
+
+    @Test fun `github release`() {
+        fun json(url: String, digest: String) = JSONObject("""{"tag_name":"v1.2.0","assets":[{"name":"notes.txt"},
+            {"name":"PCV2-TV.apk","browser_download_url":"$url","digest":"$digest"}]}""")
+        val r = Release.parse(json("https://github.com/x.apk", "sha256:AB"))!!
+        assertEquals(listOf("1.2.0", "https://github.com/x.apk", "ab"), listOf(r.version, r.apkUrl, r.sha256))
+        assertNull(Release.parse(json("http://github.com/x.apk", "sha256:ab")))
+        assertNull(Release.parse(json("https://github.com/x.apk", "")))
+        assertNull(Release.parse(JSONObject("""{"tag_name":"v1.2.0","assets":[]}""")))
     }
 }

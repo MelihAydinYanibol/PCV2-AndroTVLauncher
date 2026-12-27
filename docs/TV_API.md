@@ -5,7 +5,7 @@ What the launcher expects from the PCV2 server (`serverside/tv.py`, added in
 server the launcher uses each kid's "Daily limit when PCV2 can't be reached" from its Admin page.
 `tools/mock_server.py` implements everything below in about 90 lines.
 
-Requests carry `Authorization: Bearer <token>`. Use PCV2's `TV_TOKEN`: it opens only the two
+Requests carry `Authorization: Bearer <token>`. Use PCV2's `TV_TOKEN`: it opens only the
 endpoints below. `DASHBOARD_API_TOKEN` also works, but it can change everything in PCV2, so it
 doesn't belong on a device in the living room.
 
@@ -80,3 +80,17 @@ at once with **Check again** on the "Time's up" screen.
 
 Status codes: `401`/`403` bad token, `404` endpoint missing, `502`–`504` shown as offline.
 Answer unknown users with an error (e.g. `400`), so the offline limit applies.
+
+## Sign-in with a phone
+
+Optional. The TV shows `url` as a QR code; the page behind it, on PCV2, does the passkey part.
+
+- `POST /api/tv/passkey/requests` with `{"kind": "login", "device": "living-room"}`, or
+  `{"kind": "register", "user_id": "a1b2c3d4", "name": "Parent", "device": "living-room"}` to set up a phone.
+  Answers `{"id": "…", "url": "https://…", "expires_in": 180}`. `409` means PCV2 isn't set up for passkeys.
+- `GET /api/tv/passkey/requests/<id>`, every 1.5 seconds while the code is on screen, answers
+  `{"state": "waiting"}`, `{"state": "expired"}` or, once, `{"state": "done", "user_id": "a1b2c3d4"}`.
+- `DELETE /api/tv/passkey/requests/<id>` when the code leaves the screen.
+- `DELETE /api/tv/passkey/users/<user_id>` removes all phones of a user.
+
+`user_id` is the launcher's own id for a user, not the name in PCV2.

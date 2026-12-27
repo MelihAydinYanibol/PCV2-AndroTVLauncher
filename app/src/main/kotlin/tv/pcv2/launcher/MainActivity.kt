@@ -26,7 +26,9 @@ import tv.pcv2.launcher.ui.Admin
 import tv.pcv2.launcher.ui.ACCENT
 import tv.pcv2.launcher.ui.HomeScreen
 import tv.pcv2.launcher.ui.Look
+import tv.pcv2.launcher.ui.PhoneScreen
 import tv.pcv2.launcher.ui.PinScreen
+import tv.pcv2.launcher.ui.describe
 import tv.pcv2.launcher.ui.digitOf
 import tv.pcv2.launcher.ui.findShortcut
 import tv.pcv2.launcher.ui.lockedScreen
@@ -77,6 +79,16 @@ class MainActivity : Activity() {
         super.onResume()
         session.foreground = null
         render()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Always start again at the user selection, not at a half-entered PIN
+        if (session.who is Who.Nobody) shown = null
+    }
+
+    override fun onUserInteraction() {
+        app.updater.lastKey = SystemClock.elapsedRealtime()
     }
 
     @Deprecated("Deprecated in Java")
@@ -166,12 +178,19 @@ class MainActivity : Activity() {
     private fun showPicker() {
         silence()
         val warning = if (GuardService.instance == null && store.users.any { it.kid }) getString(R.string.guard_off_picker) else null
-        show(pickerScreen(this, store.users, warning, ::askPin) {
+        show(pickerScreen(this, store.users, warning, ::askPin, ::askPhone) {
             enterPin(getString(R.string.admin), "admin", Pin.ADMIN_LENGTH, { store.adminPin }) { session.loginAdmin() }
         })
     }
 
-    private fun askPin(user: User) = enterPin(user.name, user.id, Pin.USER_LENGTH, { user.pinHash }, user) {
+    private fun askPin(user: User) = enterPin(user.name, user.id, Pin.USER_LENGTH, { user.pinHash }, user) { signIn(user) }
+
+    private fun askPhone() = show(PhoneScreen(this, getString(R.string.phone_login), null, ::showPicker, ::describe) { id ->
+        val user = store.user(id)?.takeIf { it.phone }
+        if (user == null) getString(R.string.phone_unknown) else { signIn(user); null }
+    }, ::showPicker)
+
+    private fun signIn(user: User) {
         // Without the guard nothing could stop an app when time is up
         if (user.kid && GuardService.instance == null && !GuardService.tryEnable(this)) {
             Toast.makeText(this, R.string.guard_off_kid, Toast.LENGTH_LONG).show()

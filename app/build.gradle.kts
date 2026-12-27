@@ -22,8 +22,10 @@ android {
         applicationId = "tv.pcv2.launcher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        // appVersion is in gradle.properties; 1.2.3 becomes version code 10203
+        val version = providers.gradleProperty("appVersion").get()
+        versionCode = version.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = version
     }
 
     signingConfigs {
@@ -56,4 +58,5 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("com.google.zxing:core:3.5.3")
 }

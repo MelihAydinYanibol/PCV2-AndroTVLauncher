@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import tv.pcv2.launcher.R
 import tv.pcv2.launcher.app
+import tv.pcv2.launcher.core.Link
 import tv.pcv2.launcher.core.User
 
 const val WHITE = Color.WHITE
@@ -124,6 +125,17 @@ fun View.growOnFocus(scale: Float = 1.07f, also: ((Boolean) -> Unit)? = null) {
         also?.invoke(has)
     }
 }
+
+/** What a connection result means, in words. */
+fun Context.describe(l: Link): String = getString(when (l) {
+    Link.OK -> R.string.link_ok
+    Link.NOT_SET -> R.string.not_set
+    Link.OFFLINE -> R.string.link_offline
+    Link.BAD_TOKEN -> R.string.link_bad_token
+    Link.NO_TV_API -> R.string.link_no_api
+    Link.NO_PASSKEYS -> R.string.link_no_passkeys
+    Link.ERROR -> R.string.link_error
+})
 
 // ---- number shortcuts
 

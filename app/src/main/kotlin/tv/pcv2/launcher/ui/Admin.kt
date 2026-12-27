@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import tv.pcv2.launcher.GuardService
 import tv.pcv2.launcher.MainActivity
@@ -74,7 +75,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
         item(s(R.string.test_connection)) { v ->
             v.text = s(R.string.testing)
             val client = Pcv2Client(store.serverUrl, store.token)
-            a.app.io.execute { val r = client.status(); a.runOnUiThread { v.text = describe(r.link) } }
+            a.app.io.execute { val r = client.status(); a.runOnUiThread { v.text = a.describe(r.link) } }
         }
 
         section(s(R.string.this_tv))
@@ -97,17 +98,16 @@ class Admin(private val a: MainActivity) : AutoCloseable {
                 store.adminPin = it; toast(R.string.saved); main(n + 9)
             }
         }
+        section(s(R.string.updates))
+        item(s(R.string.auto_update), onOff(store.autoUpdate)) { v ->
+            store.autoUpdate = !store.autoUpdate; v.text = onOff(store.autoUpdate)
+        }
+        val waiting = a.app.updater.waiting
+        item(s(R.string.version, a.app.updater.installed), if (waiting == null) s(R.string.update_check) else s(R.string.update_waiting, waiting)) { v ->
+            a.app.updater.checkNow { v.text = it }
+        }
         item(s(R.string.exit_admin)) { a.app.session.logout() }
     }
-
-    private fun describe(l: Link) = s(when (l) {
-        Link.OK -> R.string.link_ok
-        Link.NOT_SET -> R.string.not_set
-        Link.OFFLINE -> R.string.link_offline
-        Link.BAD_TOKEN -> R.string.link_bad_token
-        Link.NO_TV_API -> R.string.link_no_api
-        Link.ERROR -> R.string.link_error
-    })
 
     // ---- users
     private fun addUser(): Unit = input(s(R.string.name), "", "", InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
@@ -141,8 +141,9 @@ class Admin(private val a: MainActivity) : AutoCloseable {
                     store.clearFailures(id); toast(R.string.saved); update(1, u.copy(pinHash = it))
                 }
             }
+            item(s(R.string.phone_login), s(if (u.phone) R.string.phone_on else R.string.not_set)) { v -> phone(id, v) }
             item(s(R.string.color), "●", u.color) {
-                update(2, u.copy(color = USER_COLORS[(USER_COLORS.indexOf(u.color) + 1) % USER_COLORS.size]))
+                update(3, u.copy(color = USER_COLORS[(USER_COLORS.indexOf(u.color) + 1) % USER_COLORS.size]))
             }
             item(s(R.string.picture), when {
                 u.avatar.startsWith("e:") -> u.avatar.drop(2)
@@ -151,20 +152,21 @@ class Admin(private val a: MainActivity) : AutoCloseable {
             }) { picture(id) }
             item(s(R.string.supervised), onOff(u.kid)) {
                 val kid = !u.kid
-                update(4, u.copy(kid = kid, pcv2User = if (kid && u.pcv2User.isEmpty()) u.name.lowercase().replace(' ', '-') else u.pcv2User))
+                update(5, u.copy(kid = kid, pcv2User = if (kid && u.pcv2User.isEmpty()) u.name.lowercase().replace(' ', '-') else u.pcv2User))
             }
             if (u.kid) {
                 item(s(R.string.allowed_apps), u.allowedApps.size.toString()) { apps(id) }
                 item(s(R.string.pcv2_user), u.pcv2User) {
-                    input(s(R.string.pcv2_user), u.pcv2User, "", 0) { if (it.isNotEmpty()) update(6, u.copy(pcv2User = it)) }
+                    input(s(R.string.pcv2_user), u.pcv2User, "", 0) { if (it.isNotEmpty()) update(7, u.copy(pcv2User = it)) }
                 }
                 item(s(R.string.offline_minutes), limitText(u.offlineMinutes)) {
-                    choose(s(R.string.offline_minutes), LIMITS.map(::limitText)) { i -> update(7, u.copy(offlineMinutes = LIMITS[i])) }
+                    choose(s(R.string.offline_minutes), LIMITS.map(::limitText)) { i -> update(8, u.copy(offlineMinutes = LIMITS[i])) }
                 }
             }
             item(s(R.string.delete_user), "", WARN) {
                 choose(s(R.string.delete_user_confirm, u.name), listOf(s(R.string.cancel), s(R.string.delete))) { i ->
                     if (i == 1) {
+                        forgetPhones(u) { }
                         store.delete(id)
                         a.app.avatars.delete(id)
                         main()
@@ -174,14 +176,46 @@ class Admin(private val a: MainActivity) : AutoCloseable {
         }
     }
 
+    // ---- phone sign-in
+    private fun phone(id: String, status: TextView) {
+        val u = store.user(id) ?: return main()
+        if (!u.phone) return addPhone(u)
+        choose(s(R.string.phone_login), listOf(s(R.string.phone_add), s(R.string.phone_remove))) { i ->
+            if (i == 0) addPhone(u) else forgetPhones(u) { link ->
+                if (link != Link.OK) status.text = a.describe(link)
+                else {
+                    store.user(id)?.let { store.save(it.copy(phone = false)) }
+                    status.text = s(R.string.not_set)
+                }
+            }
+        }
+    }
+
+    private fun addPhone(u: User) {
+        val back = { user(u.id, 2) }
+        a.show(PhoneScreen(a, s(R.string.phone_setup, u.name), u, back, a::describe) {
+            store.user(u.id)?.let { now -> store.save(now.copy(phone = true)) }
+            toast(R.string.saved)
+            back()
+            null
+        }, back)
+    }
+
+    /** Removes the passkeys from PCV2, so those phones can't sign in any more. */
+    private fun forgetPhones(u: User, done: (Link) -> Unit) {
+        if (!u.phone) return
+        val client = Pcv2Client(store.serverUrl, store.token)
+        a.app.io.execute { val r = client.forgetPasskeys(u.id); a.runOnUiThread { done(r.link) } }
+    }
+
     private fun picture(id: String) {
         val u = store.user(id) ?: return main()
         fun set(avatar: String) {
             store.user(id)?.let { store.save(it.copy(avatar = avatar)) }
             if (!avatar.startsWith("p:")) a.app.avatars.delete(id)
-            user(id, 3)
+            user(id, 4)
         }
-        page(s(R.string.picture), u.name, { user(id, 3) }) {
+        page(s(R.string.picture), u.name, { user(id, 4) }) {
             item(s(R.string.photo_from_phone)) { phonePhoto(id) }
             item(s(R.string.use_letter)) { set("") }
             custom(a.column().apply {
@@ -214,7 +248,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
                     val ok = a.app.avatars.save(id, bytes)
                     if (ok) a.runOnUiThread {
                         store.user(id)?.let { store.save(it.copy(avatar = "p:" + System.currentTimeMillis())) }
-                        if (photos != null) user(id, 3)
+                        if (photos != null) user(id, 4)
                     }
                     ok
                 }
@@ -232,7 +266,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
 
     private fun apps(id: String) {
         val u = store.user(id) ?: return main()
-        page(s(R.string.allowed_apps), s(R.string.allowed_apps_hint, u.name), { user(id, 5) }) {
+        page(s(R.string.allowed_apps), s(R.string.allowed_apps_hint, u.name), { user(id, 6) }) {
             for (app in a.installedApps().filter { it.pkg !in Rules.SETTINGS }) {
                 item(app.label, mark(app.pkg in u.allowedApps)) { v ->
                     val now = store.user(id)!!

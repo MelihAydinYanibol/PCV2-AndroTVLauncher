@@ -5,7 +5,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-enum class Link { NOT_SET, OK, OFFLINE, BAD_TOKEN, NO_TV_API, ERROR }
+enum class Link { NOT_SET, OK, OFFLINE, BAD_TOKEN, NO_TV_API, NO_PASSKEYS, ERROR }
 
 /** Talks to the PCV2 server (secondary_api.py). The contract is in docs/TV_API.md. Blocking. */
 class Pcv2Client(url: String, private val token: String) {
@@ -16,6 +16,22 @@ class Pcv2Client(url: String, private val token: String) {
     fun status(): Reply = call("GET", "/api/tv/status", null)
 
     fun sync(body: JSONObject): Reply = call("POST", "/api/tv/sync", body)
+
+    // ---- sign-in with a phone
+
+    /** A code that sets up a phone for [register], or signs in whoever approves it. */
+    fun requestPasskey(register: User?, device: String): Reply {
+        val body = JSONObject().put("kind", if (register == null) "login" else "register").put("device", device)
+        if (register != null) body.put("user_id", register.id).put("name", register.name)
+        return call("POST", "/api/tv/passkey/requests", body)
+    }
+
+    fun pollPasskey(id: String): Reply = call("GET", "/api/tv/passkey/requests/$id", null)
+
+    fun cancelPasskey(id: String): Reply = call("DELETE", "/api/tv/passkey/requests/$id", null)
+
+    /** Removes all phones of a user. */
+    fun forgetPasskeys(userId: String): Reply = call("DELETE", "/api/tv/passkey/users/$userId", null)
 
     private fun call(method: String, path: String, body: JSONObject?): Reply {
         if (base.isEmpty()) return Reply(Link.NOT_SET, null)
@@ -45,6 +61,7 @@ class Pcv2Client(url: String, private val token: String) {
                 }
                 401, 403 -> Reply(Link.BAD_TOKEN, null)
                 404, 405 -> Reply(Link.NO_TV_API, null)
+                409 -> Reply(Link.NO_PASSKEYS, null)
                 502, 503, 504 -> Reply(Link.OFFLINE, null)
                 else -> Reply(if (code in 300..399) Link.BAD_TOKEN else Link.ERROR, null)
             }

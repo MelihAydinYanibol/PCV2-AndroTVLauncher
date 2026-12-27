@@ -23,7 +23,7 @@ private fun clock(c: Context, sp: Float) = TextClock(c).apply {
 }
 
 /** "Who's watching?" Number keys pick a user, 0 opens Admin. */
-fun pickerScreen(c: Context, users: List<User>, warning: String?, onUser: (User) -> Unit, onAdmin: () -> Unit): View {
+fun pickerScreen(c: Context, users: List<User>, warning: String?, onUser: (User) -> Unit, onPhone: () -> Unit, onAdmin: () -> Unit): View {
     val root = FrameLayout(c)
     val center = c.column(Gravity.CENTER_HORIZONTAL)
     center.addView(c.text(c.getString(R.string.who_is_watching), 34f, bold = true), lp(WRAP, WRAP, b = c.dp(36)))
@@ -45,6 +45,10 @@ fun pickerScreen(c: Context, users: List<User>, warning: String?, onUser: (User)
             row.addView(tile, lp(WRAP, WRAP, l = c.dp(10), r = c.dp(10), b = c.dp(18)))
         }
         center.addView(row)
+    }
+    if (users.any { it.phone }) {
+        val n = users.size + 1
+        center.addView(c.button(c.getString(R.string.phone_login), if (n <= 9) n else -1, onPhone), lp(WRAP, WRAP, t = c.dp(6)))
     }
     if (warning != null) center.addView(c.text(warning, 15f, WARN).apply { gravity = Gravity.CENTER }, lp(c.dp(620), WRAP, t = c.dp(12)))
     root.addView(ScrollView(c).apply {

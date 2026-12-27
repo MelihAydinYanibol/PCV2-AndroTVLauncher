@@ -9,13 +9,16 @@ kid time limits from [PCV2](https://github.com/MelihAydinYanibol/PCV2).
 - Everyone signs in with a 4-digit PIN. Five wrong tries lock that account for 30 seconds, then longer each time.
 - **Adults** see all apps and have no limits.
 - **Kids** see only the apps you allow. PCV2 decides how long they can watch, and the time left is always on screen.
+- **Sign in with a phone:** scan the QR code on the TV and approve with a fingerprint or face. It uses a
+  passkey, kept in Samsung Pass, Google Password Manager, iCloud Keychain or similar. PINs keep working.
+- **Updates itself** from this repo's releases while nobody is using the TV (Admin → Updates).
 - **Pinned apps:** hold OK on an app to pin it. Pinned apps get their own row on top; each user has their own.
 - **Number keys** work everywhere: the small number next to an item is its key, and 0 goes back, switches user or opens Admin.
 - **Profile pictures:** an emoji, or a photo sent from a phone on the same Wi-Fi (Admin → user → Picture).
 - **Two looks:** Modern, or the flatter Classic (Admin → Look).
 - **Admin** (6-digit PIN): users, allowed apps, PCV2 address and token, TV settings.
 - English and Turkish, following the TV's language.
-- Plain Android views, no libraries: the app is about 95 KB.
+- Plain Android views, no libraries: the app is about 110 KB.
 
 ## Install on a TV
 
@@ -51,6 +54,31 @@ Without a connection the launcher keeps counting down PCV2's last answer for the
 delivers the usage later. Use HTTPS if the server is not on your home network: over plain
 HTTP the token can be read by others on the network.
 
+### Sign in with a phone
+
+Phones save passkeys only for a website with a real `https://` domain, so PCV2 must be reachable at one.
+
+1. In PCV2: `pip install -r requirements.txt`, set `PASSKEY_ORIGIN=https://your-domain` in
+   `serverside/.env` and restart.
+2. On the TV: Admin → user → *Sign in with phone*, and scan the code with that person's phone.
+3. From then on *Sign in with phone* appears on the user selection.
+
+The code works once and for three minutes. The phone doesn't need to be on the same Wi-Fi. The TV
+opens the account of whoever approves, so only scan a code on a TV in front of you. Admin itself
+always needs its PIN.
+
+## Updates
+
+The launcher looks for a new release twice a day. It installs one while nobody is signed in and the
+remote hasn't been touched for a minute, then returns to the user selection. This needs Android 12 or
+newer and the permission that `setup-tv.ps1` grants; otherwise use Admin → Updates → *Check now* and confirm.
+
+To publish a version: raise `appVersion` in `gradle.properties`, commit, push, and run
+`.\tools\release.ps1`.
+
+**Back up `release.jks` and `keystore.properties`.** They are not in the repo. Without them TVs refuse
+every later update, and the app has to be removed and set up again.
+
 ## How blocking works, and its limits
 
 Android gives normal apps no way to close other apps, so the **app guard** is an accessibility
@@ -77,14 +105,15 @@ $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.9.10-hotspot"
 ```
 
 The APK is `app/build/outputs/apk/release/app-release.apk`. It is signed with this PC's debug key
-unless you add a `keystore.properties` (see `app/build.gradle.kts`). Updates must be signed with
-the same key, so keep it.
+unless there is a `keystore.properties` (see `app/build.gradle.kts`).
 
 | | |
 |---|---|
 | `Session.kt` | who is signed in, time counting, sync with PCV2, screen on/off |
 | `GuardService.kt` | brings the launcher back when an app isn't allowed |
 | `core/Rules.kt`, `core/Budget.kt` | the decisions, without Android code (unit tested) |
+| `Updater.kt` | updates from GitHub releases |
+| `ui/PhoneScreen.kt`, `core/Qr.kt` | sign-in with a phone |
 | `core/Store.kt` | everything saved on the TV |
 | `MainActivity.kt`, `ui/` | the screens |
 | `tools/mock_server.py` | stand-in for PCV2's TV endpoints |

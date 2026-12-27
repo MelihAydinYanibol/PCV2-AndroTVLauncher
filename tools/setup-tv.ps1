@@ -43,11 +43,19 @@ if ($Uninstall) {
     return
 }
 
+if (-not (Test-Path $Apk)) {
+    Write-Host 'No local build, downloading the latest release...'
+    $Apk = Join-Path ([IO.Path]::GetTempPath()) 'PCV2-TV.apk'
+    Invoke-WebRequest 'https://github.com/MelihAydinYanibol/PCV2-AndroTVLauncher/releases/latest/download/PCV2-TV.apk' -OutFile $Apk
+}
 Write-Host 'Installing...'
 Invoke-Tv install -r $Apk | Out-Null
 
 # Lets the launcher switch its own guard back on if someone turns it off
 Invoke-Tv shell pm grant $pkg android.permission.WRITE_SECURE_SETTINGS | Out-Null
+
+# Lets the launcher install its own updates
+Invoke-Tv shell appops set $pkg REQUEST_INSTALL_PACKAGES allow | Out-Null
 
 # Keep other accessibility services that are already on
 $now = Invoke-Tv shell settings get secure enabled_accessibility_services

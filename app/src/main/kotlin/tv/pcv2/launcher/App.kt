@@ -19,6 +19,7 @@ class App : Application() {
     lateinit var apps: Apps
     lateinit var avatars: Avatars
     lateinit var session: Session
+    lateinit var updater: Updater
     val main = Handler(Looper.getMainLooper())
     val io: ExecutorService = Executors.newFixedThreadPool(2)
 
@@ -29,6 +30,7 @@ class App : Application() {
         avatars = Avatars(this)
         Look.modern = store.modernLook
         session = Session(this)
+        updater = Updater(this)
 
         registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
