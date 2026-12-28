@@ -83,6 +83,34 @@ at once with **Check again** on the "Time's up" screen.
 Status codes: `401`/`403` bad token, `404` endpoint missing, `502`–`504` shown as offline.
 Answer unknown users with an error (e.g. `400`), so the offline limit applies.
 
+## POST /api/tv/presence
+
+Optional; the launcher ignores the answer. Sent when somebody signs in or out, when they open or leave
+an app, and every minute while they are signed in. Admin is reported as the user `Admin`.
+
+```json
+{
+  "device": "living-room",
+  "session": "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+  "user": "Deniz",
+  "pcv2_user": "deniz",
+  "seconds": 1500,
+  "watched": 1260,
+  "watching": true
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `session` | random, new for every sign-in |
+| `user` | the name on the TV; missing = nobody is signed in |
+| `pcv2_user` | "Name in PCV2" for kids, `null` for adults |
+| `seconds` | since the sign-in |
+| `watched` | of these, how long an app was open |
+| `watching` | an app is open right now |
+
+A TV that loses power can't sign out, so treat it as empty when no report has come for 150 seconds.
+
 ## Sign-in with a phone
 
 Optional. The TV shows `url` as a QR code; the page behind it, on PCV2, does the passkey part.

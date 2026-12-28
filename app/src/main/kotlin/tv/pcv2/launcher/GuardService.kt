@@ -89,8 +89,8 @@ class GuardService : AccessibilityService() {
         if (decision == Decision.STOCK_HOME || decision == Decision.NOBODY) cover()
         session.showLauncher()
         when (decision) {
-            Decision.APP_NOT_ALLOWED -> banner(getString(R.string.app_not_allowed))
-            Decision.APP_TIME_UP -> banner(getString(R.string.app_time_up))
+            Decision.APP_NOT_ALLOWED -> banner(Lang.of(this).getString(R.string.app_not_allowed))
+            Decision.APP_TIME_UP -> banner(Lang.of(this).getString(R.string.app_time_up))
             else -> Unit
         }
     }

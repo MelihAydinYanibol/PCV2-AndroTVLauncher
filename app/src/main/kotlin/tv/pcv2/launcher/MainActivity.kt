@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Resources
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -27,7 +28,9 @@ import tv.pcv2.launcher.ui.ACCENT
 import tv.pcv2.launcher.ui.HomeScreen
 import tv.pcv2.launcher.ui.Look
 import tv.pcv2.launcher.ui.PhoneScreen
+import tv.pcv2.launcher.ui.ListScreen
 import tv.pcv2.launcher.ui.PinScreen
+import tv.pcv2.launcher.ui.choose
 import tv.pcv2.launcher.ui.describe
 import tv.pcv2.launcher.ui.digitOf
 import tv.pcv2.launcher.ui.findShortcut
@@ -46,6 +49,8 @@ class MainActivity : Activity() {
     private var admin: Admin? = null
     private var onBack: (() -> Unit)? = null
     private var dialog: Dialog? = null
+    private var showHidden = false
+    private var localized: Resources? = null
 
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -72,11 +77,37 @@ class MainActivity : Activity() {
         if (session.onChange == ::render) session.onChange = null
         dialog?.dismiss()
         admin?.close()
+        app.main.removeCallbacks(leaving)
+        session.atHome = false
         super.onDestroy()
     }
 
+    /** Texts in the language of whoever is signed in, not necessarily the TV's. */
+    override fun getResources(): Resources = localized ?: super.getResources()
+
+    /** The language and sounds of [user], or the TV's when nobody has been chosen. */
+    private fun personalize(user: User?) {
+        app.sounds.enabled = user?.sounds ?: (store.users.isEmpty() || store.users.any { it.sounds })
+        val tag = user?.language.orEmpty()
+        if (tag == Lang.tag) return
+        Lang.tag = tag
+        localized = null // so the next line starts from the TV's own language
+        localized = if (tag.isEmpty()) null else Lang.of(this).resources
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // The screensaver also pauses this screen, and its announcement may come a little later
+        app.main.postDelayed(leaving, 1500)
+    }
+
+    private val leaving = Runnable { if (!session.dreaming) session.atHome = false }
+
     override fun onResume() {
         super.onResume()
+        app.main.removeCallbacks(leaving)
+        if (!session.atHome) app.updater.lastKey = SystemClock.elapsedRealtime() // back from an app
+        session.atHome = true
         session.foreground = null
         render()
         window.decorView.postDelayed({ GuardService.instance?.uncover() }, 450)
@@ -100,6 +131,7 @@ class MainActivity : Activity() {
 
     private var content: View? = null
     private var pickerUpdate: String? = null // the waiting version the user selection knows about
+    private var pickerGuard = false // whether the guard was running when it was drawn
     private var tint = 0
     private var shortcutsFrom = 0L
 
@@ -164,6 +196,7 @@ class MainActivity : Activity() {
             admin?.close()
             admin = null
             dialog?.dismiss()
+            personalize((who as? Who.Member)?.let { store.user(it.user.id) })
             when {
                 key == "setup" -> choosePin(getString(R.string.welcome), getString(R.string.choose_admin_pin), Pin.ADMIN_LENGTH, null) {
                     store.adminPin = it
@@ -174,15 +207,17 @@ class MainActivity : Activity() {
                 verdict?.allowed == false -> showLocked(verdict)
                 else -> showHome((who as Who.Member).user)
             }
-        } else if (key == "picker" && pickerUpdate != app.updater.waiting && content !is PinScreen && content !is PhoneScreen) {
-            showPicker() // an update has arrived meanwhile
+        } else if (key == "picker" && (pickerUpdate != app.updater.waiting || pickerGuard != (GuardService.instance != null)) && content !is PinScreen && content !is PhoneScreen) {
+            showPicker() // an update has arrived, or the guard has started, meanwhile
         }
         home?.let { updateStatus(it, verdict) }
     }
 
     private fun showPicker() {
         silence()
-        val warning = if (GuardService.instance == null && store.users.any { it.kid }) getString(R.string.guard_off_picker) else null
+        personalize(null)
+        pickerGuard = GuardService.instance != null
+        val warning = if (!pickerGuard && store.users.any { it.kid }) getString(R.string.guard_off_picker) else null
         // Where Android won't update silently, an admin has to do it
         pickerUpdate = app.updater.waiting
         val update = pickerUpdate?.takeIf { !app.updater.silent }
@@ -192,7 +227,12 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun askPin(user: User) = enterPin(user.name, user.id, Pin.USER_LENGTH, { user.pinHash }, user) { signIn(user) }
+    private fun askPin(user: User) {
+        personalize(user)
+        app.sounds.click()
+        if (user.pinHash.isEmpty()) signIn(user)
+        else enterPin(user.name, user.id, Pin.USER_LENGTH, { user.pinHash }, user) { signIn(user) }
+    }
 
     private fun askPhone() = show(PhoneScreen(this, getString(R.string.phone_login), null, ::showPicker, ::describe) { id ->
         val user = store.user(id)?.takeIf { it.phone }
@@ -266,11 +306,54 @@ class MainActivity : Activity() {
     // ---- home
 
     private fun showHome(user: User) {
-        val h = HomeScreen(this, user) { session.logout() }
+        val h = HomeScreen(this, user, { showOptions(user.id) }) { session.logout() }
         home = h
         lastOpened = null
+        showHidden = false
         show(h)
         fillApps()
+    }
+
+    /** What users set for themselves. */
+    private fun showOptions(id: String, focus: Int = 0) {
+        val user = store.user(id) ?: return
+        home = null
+        fun language(tag: String) = if (tag.isEmpty()) getString(R.string.language_tv) else if (tag == "tr") "Türkçe" else "English"
+        fun update(row: Int, new: User) {
+            store.save(new)
+            personalize(new)
+            showOptions(id, row)
+        }
+        val page = ListScreen(this, getString(R.string.options), user.name)
+        page.item(getString(R.string.sounds), getString(if (user.sounds) R.string.on else R.string.off)) {
+            update(0, user.copy(sounds = !user.sounds))
+            app.sounds.click() // heard when they have just been turned on
+        }
+        page.item(getString(R.string.language), language(user.language)) {
+            choose(getString(R.string.language), Lang.CHOICES.map(::language)) { i -> update(1, user.copy(language = Lang.CHOICES[i])) }
+        }
+        show(page) { showHome(user) }
+        page.post { page.focusRow(focus) }
+    }
+
+    /** OK was held on an app. */
+    private fun appMenu(a: AppEntry, neighbour: String?) {
+        val user = (session.who as? Who.Member)?.let { store.user(it.user.id) } ?: return
+        val pinned = a.pkg in user.pinned
+        val hidden = a.pkg in user.hidden
+        val pin = getString(if (pinned) R.string.app_unpin else R.string.app_pin)
+        val hide = getString(if (hidden) R.string.app_unhide else R.string.app_hide)
+        choose(a.label, if (hidden) listOf(hide) else listOf(pin, hide)) { i ->
+            if (hidden || i == 1) {
+                store.save(user.copy(hidden = if (hidden) user.hidden - a.pkg else user.hidden + a.pkg, pinned = user.pinned - a.pkg))
+                lastOpened = if (hidden) a.pkg else neighbour
+                if (!hidden) Toast.makeText(this, getString(R.string.app_hidden, a.label), Toast.LENGTH_SHORT).show()
+            } else {
+                store.save(user.copy(pinned = if (pinned) user.pinned - a.pkg else user.pinned + a.pkg))
+                lastOpened = a.pkg
+            }
+            fillApps()
+        }
     }
 
     fun loadApps(then: (() -> Unit)? = null) {
@@ -295,14 +378,18 @@ class MainActivity : Activity() {
         val visible = list.filter { if (user.kid) it.pkg in user.allowedApps && it.pkg !in Rules.SETTINGS else true }
         val shownApps = if (user.kid || visible.any { it.pkg in Rules.SETTINGS }) visible else visible + settingsEntry()
         h.apps(
-            shownApps, user.pinned, app.apps,
+            shownApps, user.pinned, user.hidden, showHidden, app.apps,
             getString(if (user.kid) R.string.no_apps_kid else R.string.no_apps),
             onOpen = ::openApp,
-            onPin = { a ->
-                val pin = a.pkg !in user.pinned
-                store.save(user.copy(pinned = if (pin) user.pinned + a.pkg else user.pinned - a.pkg))
-                Toast.makeText(this, getString(if (pin) R.string.app_pinned else R.string.app_unpinned, a.label), Toast.LENGTH_SHORT).show()
-                lastOpened = a.pkg
+            onMenu = { a ->
+                // Once hidden, the remote moves to the app next to it
+                val row = shownApps.filter { it.pkg !in user.hidden }.sortedBy { it.pkg !in user.pinned }
+                val i = row.indexOf(a)
+                appMenu(a, (row.getOrNull(i + 1) ?: row.getOrNull(i - 1))?.pkg)
+            },
+            onToggleHidden = {
+                showHidden = !showHidden
+                lastOpened = HomeScreen.HIDDEN
                 fillApps()
             },
             focusPkg = lastOpened,
@@ -322,6 +409,7 @@ class MainActivity : Activity() {
             return
         }
         lastOpened = a.pkg
+        app.sounds.open()
         try {
             startActivity(Intent(Intent.ACTION_MAIN).setComponent(a.component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))

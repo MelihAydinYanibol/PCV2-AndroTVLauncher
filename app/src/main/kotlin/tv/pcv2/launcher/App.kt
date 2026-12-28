@@ -20,6 +20,7 @@ class App : Application() {
     lateinit var avatars: Avatars
     lateinit var session: Session
     lateinit var updater: Updater
+    lateinit var sounds: Sounds
     val main = Handler(Looper.getMainLooper())
     val io: ExecutorService = Executors.newFixedThreadPool(2)
 
@@ -29,6 +30,7 @@ class App : Application() {
         apps = Apps(this)
         avatars = Avatars(this)
         Look.modern = store.modernLook
+        sounds = Sounds(this)
         session = Session(this)
         updater = Updater(this)
 

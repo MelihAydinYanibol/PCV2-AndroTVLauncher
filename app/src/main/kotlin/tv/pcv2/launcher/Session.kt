@@ -14,6 +14,7 @@ import tv.pcv2.launcher.core.Verdict
 import tv.pcv2.launcher.core.Who
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
@@ -28,6 +29,8 @@ class Session(private val app: App) {
     /** The other app in front, or null while this launcher is. Set by [GuardService]. */
     var foreground: String? = null
     var dreaming = false
+    /** This launcher is on screen (or was, when the screensaver started). */
+    var atHome = false
     /** Called when who / time / connection may have changed, about once a second. */
     var onChange: (() -> Unit)? = null
 
@@ -40,6 +43,11 @@ class Session(private val app: App) {
     private var syncing = false
     private var syncAgain = false
     private var warnedAt = Long.MAX_VALUE
+    // This sign-in, as told to PCV2
+    private var sitting = ""
+    private var signedInAt = 0L
+    private var watchedMs = 0L
+    private var toldWatching = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -53,7 +61,7 @@ class Session(private val app: App) {
     }
 
     fun login(user: User) {
-        who = Who.Member(user)
+        begin(Who.Member(user))
         carryMs = 0
         warnedAt = Long.MAX_VALUE
         if (user.kid) sync(user, true)
@@ -61,7 +69,7 @@ class Session(private val app: App) {
     }
 
     fun loginAdmin() {
-        who = Who.Admin
+        begin(Who.Admin)
         store.trustClock()
         changed()
     }
@@ -71,7 +79,35 @@ class Session(private val app: App) {
         who = Who.Nobody
         store.persistUsage()
         if (kid != null) sync(kid, false)
+        tellPresence()
         changed()
+    }
+
+    private fun begin(new: Who) {
+        who = new
+        sitting = UUID.randomUUID().toString()
+        signedInAt = SystemClock.elapsedRealtime()
+        watchedMs = 0
+        app.updater.lastKey = signedInAt
+        tellPresence()
+    }
+
+    private fun watching() = who !is Who.Nobody && !dreaming && foreground != null
+
+    /** Tells PCV2 who is signed in, for its Home Assistant sensors. */
+    private fun tellPresence() {
+        if (store.serverUrl.isEmpty()) return
+        val user = (who as? Who.Member)?.user
+        toldWatching = watching()
+        val body = JSONObject().put("device", store.deviceName)
+        if (who !is Who.Nobody) body.put("session", sitting)
+            .put("user", user?.name ?: "Admin")
+            .put("pcv2_user", if (user?.kid == true) user.pcv2User else JSONObject.NULL)
+            .put("seconds", (SystemClock.elapsedRealtime() - signedInAt) / 1000)
+            .put("watched", watchedMs / 1000)
+            .put("watching", toldWatching)
+        val client = Pcv2Client(store.serverUrl, store.token)
+        net.execute { client.presence(body) }
     }
 
     fun kid(): User? = (who as? Who.Member)?.user?.takeIf { it.kid }
@@ -127,6 +163,13 @@ class Session(private val app: App) {
         // Someone switched the guard off: put it back (needs the adb permission)
         if (ticks % 10 == 0 && GuardService.instance == null) GuardService.tryEnable(app)
 
+        if (watching()) watchedMs += dt
+        if (who !is Who.Nobody) {
+            if (toldWatching != watching() || ticks % PRESENCE_SECONDS == 0) tellPresence()
+            val idle = store.idleMinutes * 60_000L
+            if (idle > 0 && atHome && now - app.updater.lastKey >= idle) return logout()
+        }
+
         val kid = kid()
         if (kid != null) {
             if (!dreaming && verdict()!!.allowed) {
@@ -155,7 +198,7 @@ class Session(private val app: App) {
             if (left <= t && warnedAt > t && left > 0) {
                 warnedAt = t
                 val minutes = ((left + 59) / 60).toInt()
-                GuardService.instance?.banner(app.resources.getQuantityString(R.plurals.minutes_left_warning, minutes, minutes))
+                GuardService.instance?.banner(Lang.of(app).resources.getQuantityString(R.plurals.minutes_left_warning, minutes, minutes))
                 return
             }
         }
@@ -215,6 +258,7 @@ class Session(private val app: App) {
 
     private companion object {
         const val SYNC_SECONDS = 30
+        const val PRESENCE_SECONDS = 60
         val WARNINGS = longArrayOf(60, 300)
     }
 }

@@ -57,6 +57,11 @@ class Store(context: Context) {
         get() = config.getBoolean("replaceHome", true)
         set(v) = config.edit().putBoolean("replaceHome", v).apply()
 
+    /** Sign out after this long on the home screen without a key press. 0 = never. */
+    var idleMinutes: Int
+        get() = config.getInt("idleMinutes", 10)
+        set(v) = config.edit().putInt("idleMinutes", v).apply()
+
     var autoUpdate: Boolean
         get() = config.getBoolean("autoUpdate", true)
         set(v) = config.edit().putBoolean("autoUpdate", v).apply()

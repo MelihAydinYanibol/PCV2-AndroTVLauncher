@@ -164,4 +164,24 @@ class CoreTest {
         assertNull(Release.parse(json("https://github.com/x.apk", "")))
         assertNull(Release.parse(JSONObject("""{"tag_name":"v1.2.0","assets":[]}""")))
     }
+
+    @Test fun `own settings are saved, and older users get the defaults`() {
+        val u = User("1", "A", 0, "", kid = true, sounds = false, language = "tr", hidden = setOf("a", "b"))
+        assertEquals(u, User.fromJson(JSONObject(u.toJson().toString())))
+        val old = User.fromJson(JSONObject("""{"id":"1","name":"A","color":0,"pin":"x:y","kid":false}"""))
+        assertTrue(old.sounds && old.language.isEmpty() && old.hidden.isEmpty() && old.pinHash.isNotEmpty())
+    }
+
+    @Test fun `a user without a pin can't be signed in with an empty one`() {
+        assertFalse(Pin.matches("", ""))
+    }
+
+    @Test fun `sounds are short, quiet and end in silence`() {
+        for (s in listOf(Tones.click(), Tones.open())) {
+            assertTrue(s.size <= Tones.RATE / 2)
+            assertTrue(s.maxOf { kotlin.math.abs(it.toInt()) } in 1500..7000)
+            assertEquals(0, s.first().toInt())
+            assertEquals(0, s.last().toInt())
+        }
+    }
 }

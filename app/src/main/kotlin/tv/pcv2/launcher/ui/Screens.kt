@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import tv.pcv2.launcher.R
+import tv.pcv2.launcher.app
 import tv.pcv2.launcher.core.AppEntry
 import tv.pcv2.launcher.core.Apps
 import tv.pcv2.launcher.core.User
@@ -40,7 +41,7 @@ fun pickerScreen(c: Context, users: List<User>, warning: String?, admin: String,
             tile.growOnFocus(1.1f) { name.setTextColor(if (it) WHITE else DIM) }
             tile.contentDescription = u.name
             tile.shortcut(n)
-            tile.setOnClickListener { onUser(u) }
+            tile.onTap(sound = false) { onUser(u) } // whether it clicks is up to that user
             if (n == 1) tile.post { tile.requestFocus() }
             row.addView(tile, lp(WRAP, WRAP, l = c.dp(10), r = c.dp(10), b = c.dp(18)))
         }
@@ -135,13 +136,16 @@ class PinScreen(
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val d = digitOf(e)
         if (d == null && e.keyCode != KeyEvent.KEYCODE_DEL) return super.dispatchKeyEvent(e)
-        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) if (d == null) erase() else digit('0' + d)
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            context.app.sounds.click()
+            if (d == null) erase() else digit('0' + d)
+        }
         return true
     }
 }
 
 /** The app grid. Number keys open the first nine apps, 0 switches the user. */
-class HomeScreen(c: Context, user: User, onSwitch: () -> Unit) : LinearLayout(c) {
+class HomeScreen(c: Context, user: User, onOptions: () -> Unit, onSwitch: () -> Unit) : LinearLayout(c) {
     private val timeLeft = c.text("", 18f, bold = true)
     private val note = c.text("", 14f, DIM)
     private val ring = TimeRing(c)
@@ -163,6 +167,7 @@ class HomeScreen(c: Context, user: User, onSwitch: () -> Unit) : LinearLayout(c)
         status.addView(note)
         header.addView(status, lp(0, WRAP, 1f))
         header.addView(clock(c, 20f), lp(WRAP, WRAP, r = c.dp(24)))
+        header.addView(c.button(c.getString(R.string.options), onClick = onOptions), lp(WRAP, WRAP, r = c.dp(10)))
         header.addView(c.button(c.getString(R.string.switch_user), 0, onSwitch))
         addView(header, lp(MATCH, WRAP, b = c.dp(14)))
         note.visibility = GONE
@@ -185,13 +190,15 @@ class HomeScreen(c: Context, user: User, onSwitch: () -> Unit) : LinearLayout(c)
         if (noteText != null && note.text.toString() != noteText) note.text = noteText
     }
 
+    /** [showHidden]: whether the hidden apps are listed at the bottom. [onMenu]: OK was held on an app. */
     fun apps(
-        list: List<AppEntry>, pinned: Set<String>, apps: Apps, emptyText: String,
-        onOpen: (AppEntry) -> Unit, onPin: (AppEntry) -> Unit, focusPkg: String?,
+        all: List<AppEntry>, pinned: Set<String>, hidden: Set<String>, showHidden: Boolean, apps: Apps, emptyText: String,
+        onOpen: (AppEntry) -> Unit, onMenu: (AppEntry) -> Unit, onToggleHidden: () -> Unit, focusPkg: String?,
         needArt: (AppEntry, (Apps.Art?) -> Unit) -> Unit,
     ) {
         grid.removeAllViews()
-        if (list.isEmpty()) {
+        val (away, list) = all.partition { it.pkg in hidden }
+        if (all.isEmpty()) {
             empty.text = emptyText
             grid.addView(empty, lp(MATCH, WRAP, t = context.dp(80)))
             return
@@ -199,13 +206,12 @@ class HomeScreen(c: Context, user: User, onSwitch: () -> Unit) : LinearLayout(c)
         val (first, rest) = list.partition { it.pkg in pinned }
         var focus: View? = null
         var n = 0
+        fun title(id: Int, top: Int) = grid.addView(
+            context.text(context.getString(id), 14f, ACCENT, bold = true),
+            lp(MATCH, WRAP, l = context.dp(12), t = context.dp(top), b = context.dp(12)),
+        )
         // Pinned apps have their own rows; the others always start on a new one
-        for (group in listOf(first, rest)) {
-            if (group.isEmpty()) continue
-            if (first.isNotEmpty()) grid.addView(
-                context.text(context.getString(if (group === first) R.string.pinned else R.string.all_apps), 14f, ACCENT, bold = true),
-                lp(MATCH, WRAP, l = context.dp(12), t = if (group === rest) context.dp(6) else 0, b = context.dp(12)),
-            )
+        fun rows(group: List<AppEntry>) =
             group.chunked(COLUMNS).forEach { line ->
                 val row = context.row()
                 for (i in 0 until COLUMNS) {
@@ -214,20 +220,40 @@ class HomeScreen(c: Context, user: User, onSwitch: () -> Unit) : LinearLayout(c)
                         row.addView(View(context), lp(0, 1, 1f, l = context.dp(7), r = context.dp(7)))
                         continue
                     }
-                    val cell = cell(++n, app, apps, onOpen, onPin, needArt)
+                    val cell = cell(++n, app, apps, onOpen, onMenu, needArt)
                     if (focus == null || app.pkg == focusPkg) focus = cell
                     row.addView(cell, lp(0, WRAP, 1f, l = context.dp(7), r = context.dp(7), b = context.dp(12)))
                 }
                 grid.addView(row, lp(MATCH, WRAP))
             }
+        if (first.isNotEmpty()) { title(R.string.pinned, 0); rows(first) }
+        if (first.isNotEmpty() && rest.isNotEmpty()) title(R.string.all_apps, 6)
+        rows(rest)
+        if (first.isEmpty() && away.isEmpty()) grid.addView(context.text(context.getString(R.string.app_menu_hint), 13f, DIM), lp(MATCH, WRAP, l = context.dp(12), t = context.dp(4)))
+        if (away.isNotEmpty()) {
+            val toggle = hiddenToggle(away.size, showHidden, onToggleHidden)
+            grid.addView(toggle, lp(WRAP, WRAP, l = context.dp(4), t = context.dp(4), b = context.dp(12)))
+            if (showHidden) rows(away)
+            if (focus == null || focusPkg == HIDDEN) focus = toggle
         }
-        if (first.isEmpty()) grid.addView(context.text(context.getString(R.string.pin_hint), 13f, DIM), lp(MATCH, WRAP, l = context.dp(12), t = context.dp(4)))
         focus?.requestFocus()
+    }
+
+    /** Small and faint on purpose. */
+    private fun hiddenToggle(count: Int, open: Boolean, onToggle: () -> Unit): View {
+        val c = context
+        val label = if (open) c.getString(R.string.hidden_close) else c.getString(R.string.hidden_apps, count)
+        return c.text(label, 13f, FAINT).apply {
+            setPadding(c.dp(10), c.dp(5), c.dp(10), c.dp(5))
+            background = focusable(shape(0, c.dp(14).toFloat()), shape(GLASS, c.dp(14).toFloat(), c.dp(1), DIM))
+            growOnFocus(1f) { setTextColor(if (it) WHITE else FAINT) }
+            onTap { onToggle() }
+        }
     }
 
     private fun cell(
         n: Int, app: AppEntry, apps: Apps, onOpen: (AppEntry) -> Unit,
-        onPin: (AppEntry) -> Unit, needArt: (AppEntry, (Apps.Art?) -> Unit) -> Unit,
+        onMenu: (AppEntry) -> Unit, needArt: (AppEntry, (Apps.Art?) -> Unit) -> Unit,
     ): View {
         val c = context
         val modern = Look.modern
@@ -268,12 +294,17 @@ class HomeScreen(c: Context, user: User, onSwitch: () -> Unit) : LinearLayout(c)
             contentDescription = app.label
             growOnFocus { label.setTextColor(if (it) WHITE else DIM) }
             shortcut(n)
-            setOnClickListener { onOpen(app) }
-            setOnLongClickListener { onPin(app); true }
+            onTap(sound = false) { onOpen(app) } // opening has its own sound
+            setOnLongClickListener { onMenu(app); true }
         }
     }
 
-    private companion object { const val COLUMNS = 5 }
+    companion object {
+        private const val COLUMNS = 5
+        private const val FAINT = 0xFF5F6B7A.toInt()
+        /** Pass as focusPkg to put the remote on the "Hidden apps" line. */
+        const val HIDDEN = "hidden"
+    }
 }
 
 /** Shown to a kid whose time is up. */
@@ -340,7 +371,7 @@ class ListScreen(c: Context, title: String, subtitle: String? = null) : LinearLa
             addView(v, lp(WRAP, WRAP, l = c.dp(16)))
             v.maxWidth = c.dp(360)
             shortcut(n)
-            setOnClickListener { onClick(v) }
+            onTap { onClick(v) }
         }, lp(MATCH, WRAP, b = if (Look.modern) c.dp(4) else 0))
     }
 

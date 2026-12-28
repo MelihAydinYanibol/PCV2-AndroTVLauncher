@@ -126,6 +126,15 @@ fun View.growOnFocus(scale: Float = 1.07f, also: ((Boolean) -> Unit)? = null) {
     }
 }
 
+/** What the OK key does here, with the launcher's click instead of the TV's. */
+fun View.onTap(sound: Boolean = true, action: () -> Unit) {
+    isSoundEffectsEnabled = false
+    setOnClickListener {
+        if (sound) context.app.sounds.click()
+        action()
+    }
+}
+
 /** What a connection result means, in words. */
 fun Context.describe(l: Link): String = getString(when (l) {
     Link.OK -> R.string.link_ok
@@ -173,7 +182,7 @@ fun Context.button(label: String, number: Int = -1, onClick: () -> Unit): TextVi
         growOnFocus(1.05f) { setTextColor(if (it) DARK else WHITE) }
         contentDescription = label
         shortcut(number)
-        setOnClickListener { onClick() }
+        onTap { onClick() }
     }
 
 // ---- profile pictures

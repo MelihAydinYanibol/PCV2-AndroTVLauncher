@@ -47,6 +47,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"rules": rules, "usage": usage})
         if not self.ok_token():
             return
+        if self.path == "/api/tv/presence":
+            return self.send(200, {"status": "success", "data": {}})
         if self.path != "/api/tv/sync":
             return self.send(404, {"status": "error", "message": "Not found"})
         days = usage.setdefault(body["user"], {})

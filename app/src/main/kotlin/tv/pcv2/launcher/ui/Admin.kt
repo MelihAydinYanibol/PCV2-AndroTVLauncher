@@ -26,6 +26,23 @@ import tv.pcv2.launcher.core.UNLIMITED
 import tv.pcv2.launcher.core.User
 import java.util.UUID
 
+private fun dialog(a: MainActivity) = AlertDialog.Builder(a, if (Look.modern) R.style.Dialog else 0)
+
+/** A list to pick from, also with the number keys. */
+fun MainActivity.choose(title: String, options: List<String>, onPick: (Int) -> Unit) {
+    val pick = { i: Int -> app.sounds.click(); onPick(i) }
+    val d = dialog(this).setTitle(title)
+        .setItems(options.mapIndexed { i, o -> numbered(i + 1, o) }.toTypedArray()) { _, i -> pick(i) }.create()
+    d.setOnKeyListener { _, _, e ->
+        val i = (digitOf(e) ?: return@setOnKeyListener false) - 1
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            if (i == -1) d.dismiss() else if (i in options.indices) { d.dismiss(); pick(i) }
+        }
+        true
+    }
+    open(d)
+}
+
 /** The admin pages. Every change is saved at once. */
 class Admin(private val a: MainActivity) : AutoCloseable {
     private val store = a.app.store
@@ -98,6 +115,9 @@ class Admin(private val a: MainActivity) : AutoCloseable {
                 store.adminPin = it; toast(R.string.saved); main(n + 9)
             }
         }
+        item(s(R.string.idle_logout), idleText(store.idleMinutes)) {
+            choose(s(R.string.idle_logout), IDLE.map(::idleText)) { i -> store.idleMinutes = IDLE[i]; main(n + 10) }
+        }
         section(s(R.string.updates))
         item(s(R.string.auto_update), onOff(store.autoUpdate)) { v ->
             store.autoUpdate = !store.autoUpdate; v.text = onOff(store.autoUpdate)
@@ -113,7 +133,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
     private fun addUser(): Unit = input(s(R.string.name), "", "", InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
         if (name.isEmpty()) return@input
         choose(s(R.string.account_type, name), listOf(s(R.string.kid_account), s(R.string.adult_account))) { which ->
-                a.choosePin(name, s(R.string.choose_pin), Pin.USER_LENGTH, { main() }) { hash ->
+                pinOrNone(name, { main() }) { hash ->
                     val kid = which == 0
                     val u = User(
                         id = UUID.randomUUID().toString().take(8),
@@ -136,8 +156,8 @@ class Admin(private val a: MainActivity) : AutoCloseable {
             item(s(R.string.name), u.name) {
                 input(s(R.string.name), u.name, "", InputType.TYPE_TEXT_FLAG_CAP_WORDS) { if (it.isNotEmpty()) update(0, u.copy(name = it)) }
             }
-            item(s(R.string.change_pin)) {
-                a.choosePin(u.name, s(R.string.choose_pin), Pin.USER_LENGTH, { user(id, 1) }) {
+            item(s(R.string.pin), s(if (u.pinHash.isEmpty()) R.string.pin_none else R.string.phone_on)) {
+                pinOrNone(u.name, { user(id, 1) }) {
                     store.clearFailures(id); toast(R.string.saved); update(1, u.copy(pinHash = it))
                 }
             }
@@ -175,6 +195,12 @@ class Admin(private val a: MainActivity) : AutoCloseable {
             }
         }
     }
+
+    /** Asks for a new PIN, or none; [onHash] gets "" for none. */
+    private fun pinOrNone(name: String, back: () -> Unit, onHash: (String) -> Unit) =
+        choose(s(R.string.pin_question, name), listOf(s(R.string.pin_four), s(R.string.pin_none_long))) { i ->
+            if (i == 1) onHash("") else a.choosePin(name, s(R.string.choose_pin), Pin.USER_LENGTH, back, onHash)
+        }
 
     // ---- phone sign-in
     private fun phone(id: String, status: TextView) {
@@ -227,7 +253,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
                                 gravity = Gravity.CENTER
                                 background = focusable(shape(0, a.dp(36).toFloat()), shape(u.color, a.dp(36).toFloat(), a.dp(3), WHITE))
                                 growOnFocus(1.12f)
-                                setOnClickListener { set("e:$e") }
+                                onTap { set("e:$e") }
                             }, lp(a.dp(68), a.dp(68), l = a.dp(8), r = a.dp(8), b = a.dp(6)))
                         }
                     })
@@ -279,6 +305,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
     }
 
     // ---- helpers
+    private fun idleText(m: Int) = if (m == 0) s(R.string.never) else s(R.string.minutes, m)
     private fun onOff(b: Boolean) = s(if (b) R.string.on else R.string.off)
     private fun mark(b: Boolean) = if (b) "✓ " + s(R.string.allowed) else s(R.string.blocked)
     private fun limitText(m: Int) = when {
@@ -296,21 +323,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
             .onFailure { toast(R.string.no_settings) }
     }
 
-    private fun builder() = AlertDialog.Builder(a, if (Look.modern) R.style.Dialog else 0)
-
-    /** A list to pick from, also with the number keys. */
-    private fun choose(title: String, options: List<String>, onPick: (Int) -> Unit) {
-        val d = builder().setTitle(title)
-            .setItems(options.mapIndexed { i, o -> numbered(i + 1, o) }.toTypedArray()) { _, i -> onPick(i) }.create()
-        d.setOnKeyListener { _, _, e ->
-            val i = (digitOf(e) ?: return@setOnKeyListener false) - 1
-            if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
-                if (i == -1) d.dismiss() else if (i in options.indices) { d.dismiss(); onPick(i) }
-            }
-            true
-        }
-        a.open(d)
-    }
+    private fun choose(title: String, options: List<String>, onPick: (Int) -> Unit) = a.choose(title, options, onPick)
 
     private fun input(title: String, value: String, hint: String, type: Int, onDone: (String) -> Unit) {
         val edit = EditText(a).apply {
@@ -322,7 +335,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
             setSelection(value.length)
         }
         val box = FrameLayout(a).apply { setPadding(a.dp(24), a.dp(8), a.dp(24), 0); addView(edit) }
-        val d = builder().setTitle(title).setView(box)
+        val d = dialog(a).setTitle(title).setView(box)
             .setPositiveButton(R.string.save) { _, _ -> onDone(edit.text.toString().trim()) }
             .setNegativeButton(R.string.cancel, null).create()
         edit.setOnEditorActionListener { _, _, _ -> d.dismiss(); onDone(edit.text.toString().trim()); true }
@@ -331,6 +344,7 @@ class Admin(private val a: MainActivity) : AutoCloseable {
     }
 
     private companion object {
+        val IDLE = listOf(0, 5, 10, 15, 30, 60)
         val LIMITS = listOf(0, 15, 30, 45, 60, 90, 120, 180, 240, UNLIMITED)
     }
 }

@@ -17,6 +17,9 @@ class Pcv2Client(url: String, private val token: String) {
 
     fun sync(body: JSONObject): Reply = call("POST", "/api/tv/sync", body)
 
+    /** Who is signed in on this TV. Older servers don't know this; the answer doesn't matter. */
+    fun presence(body: JSONObject): Reply = call("POST", "/api/tv/presence", body)
+
     // ---- sign-in with a phone
 
     /** A code that sets up a phone for [register], or signs in whoever approves it. */

@@ -6,19 +6,23 @@ kid time limits from [PCV2](https://github.com/MelihAydinYanibol/PCV2).
 ![Screens](docs/screens.png)
 
 - **Who's watching?** appears when the TV turns on, and again after every power-off.
-- Everyone signs in with a 4-digit PIN. Five wrong tries lock that account for 30 seconds, then longer each time.
+- Everyone signs in with a 4-digit PIN, or without one if you choose so. Five wrong tries lock that account for 30 seconds, then longer each time.
+- **Signs out by itself** after 10 minutes on the home screen without a key press (Admin; can be changed or turned off).
 - **Adults** see all apps and have no limits.
 - **Kids** see only the apps you allow. PCV2 decides how long they can watch, and the time left is always on screen.
   Only an open app uses up time, not the home screen.
 - **Sign in with a phone:** scan the QR code on the TV and approve with a fingerprint or face. It uses a
   passkey, kept in Samsung Pass, Google Password Manager, iCloud Keychain or similar. PINs keep working.
 - **Updates itself** from this repo's releases while nobody is using the TV (Admin → Updates).
-- **Pinned apps:** hold OK on an app to pin it. Pinned apps get their own row on top; each user has their own.
+- **Pinned and hidden apps:** hold OK on an app to pin or hide it. Pinned apps get their own row on top; hidden ones are behind
+  a small line at the bottom. Each user has their own.
+- **Options** (on the home screen) lets every user choose their own language and turn the click sounds off.
+- **Home Assistant** sensors for who is watching, sign-ins and time left, through PCV2.
 - **Number keys** work everywhere: the small number next to an item is its key, and 0 goes back, switches user or opens Admin.
 - **Profile pictures:** an emoji, or a photo sent from a phone on the same Wi-Fi (Admin → user → Picture).
 - **Two looks:** Modern, or the flatter Classic (Admin → Look).
 - **Admin** (6-digit PIN): users, allowed apps, PCV2 address and token, TV settings.
-- English and Turkish, following the TV's language.
+- English and Turkish: the TV's language, or each user's own choice.
 - Plain Android views, no libraries: the app is about 110 KB.
 
 ## Install on a TV
@@ -48,12 +52,18 @@ Needs a PCV2 server with the TV endpoints ([PCV2 pull request 33](https://github
    PCV2's README.
 
 Until PCV2 has given an answer for the day, or if it doesn't know the kid, the kid's "Daily limit
-when PCV2 can't be reached" applies. The two calls the launcher makes are in
+when PCV2 can't be reached" applies. The calls the launcher makes are in
 [docs/TV_API.md](docs/TV_API.md).
 
 Without a connection the launcher keeps counting down PCV2's last answer for the day, and
 delivers the usage later. Use HTTPS if the server is not on your home network: over plain
 HTTP the token can be read by others on the network.
+
+### Home Assistant
+
+The launcher tells PCV2 who is signed in, adults included, and how long an app has been open. Which app
+it is, is only sent for kids. PCV2's Home Assistant integration turns this into sensors; see "Home
+Assistant" in PCV2's README. Nothing is sent without a PCV2 address.
 
 ### Sign in with a phone
 
@@ -117,6 +127,8 @@ unless there is a `keystore.properties` (see `app/build.gradle.kts`).
 | `GuardService.kt` | brings the launcher back when an app isn't allowed |
 | `core/Rules.kt`, `core/Budget.kt` | the decisions, without Android code (unit tested) |
 | `Updater.kt` | updates from GitHub releases |
+| `Sounds.kt`, `core/Tones.kt` | the click and open sounds, computed at start |
+| `Lang.kt` | the signed-in user's language |
 | `ui/PhoneScreen.kt`, `core/Qr.kt` | sign-in with a phone |
 | `core/Store.kt` | everything saved on the TV |
 | `MainActivity.kt`, `ui/` | the screens |
